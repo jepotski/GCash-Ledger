@@ -1,0 +1,10 @@
+{
+  "name": "gcash-ledger",
+  "version": "1.0.0",
+  "description": "GCash & Cash Ledger - Android app",
+  "private": true,
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open": "npx cap open android"
+  }
+}

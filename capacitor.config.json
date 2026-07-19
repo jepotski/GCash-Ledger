@@ -1,0 +1,6 @@
+{
+  "appId": "com.gcashledger.app",
+  "appName": "GCash Ledger",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}

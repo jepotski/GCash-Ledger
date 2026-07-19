@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GCash & Cash Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F6F1E4;
+    --paper-2:#EFE7D3;
+    --ink:#1B2A4A;
+    --ink-soft:#4B5670;
+    --rule:#B23A48;
+    --gcash:#0F5FA6;
+    --cash:#2F6B4F;
+    --muted:#8A8474;
+    --card-shadow: 0 1px 0 rgba(27,42,74,0.06), 0 8px 20px -14px rgba(27,42,74,0.35);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:28px 20px 60px;}
+
+  header.top{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;border-bottom:2px solid var(--ink);padding-bottom:14px;}
+  header.top h1{font-family:'Spectral',serif;font-weight:700;font-size:28px;margin:0;letter-spacing:0.2px;}
+  header.top .tag{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin-top:4px;}
+  header.top .today{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--ink-soft);text-align:right;}
+
+  /* Ledger stub balance cards */
+  .stubs{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:26px;}
+  .stub{
+    position:relative;
+    background:var(--paper-2);
+    border:1px solid rgba(27,42,74,0.15);
+    border-radius:10px;
+    padding:18px 20px 16px;
+    box-shadow:var(--card-shadow);
+    overflow:hidden;
+  }
+  .stub::before{
+    content:"";
+    position:absolute; top:0; bottom:0; right:56px;
+    width:0;
+    border-left:2px dashed rgba(27,42,74,0.22);
+  }
+  .stub .label{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);font-weight:600;}
+  .stub .amount{font-family:'IBM Plex Mono',monospace;font-size:32px;font-weight:600;margin-top:6px;}
+  .stub.gcash .amount{color:var(--gcash);}
+  .stub.cash .amount{color:var(--cash);}
+  .stub .sub{font-size:11px;color:var(--muted);margin-top:8px;}
+  .stub .edit-link{position:absolute;top:16px;right:16px;font-size:11px;color:var(--ink-soft);cursor:pointer;text-decoration:underline;text-underline-offset:2px;background:none;border:none;font-family:'Inter',sans-serif;}
+
+  section{margin-bottom:26px;}
+  .section-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+  .section-head .num{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--rule);border:1px solid var(--rule);border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .section-head h2{font-family:'Spectral',serif;font-size:17px;margin:0;font-weight:600;}
+
+  .card{background:#fff;border:1px solid rgba(27,42,74,0.12);border-radius:10px;padding:18px 20px;box-shadow:var(--card-shadow);}
+
+  /* Form */
+  .form-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-items:end;}
+  .field{display:flex;flex-direction:column;gap:5px;}
+  .field label{font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:var(--muted);font-weight:600;}
+  .field input, .field select{
+    font-family:'Inter',sans-serif;
+    font-size:14px;
+    padding:9px 10px;
+    border:1px solid rgba(27,42,74,0.25);
+    border-radius:6px;
+    background:var(--paper);
+    color:var(--ink);
+  }
+  .field input:focus, .field select:focus{outline:2px solid var(--gcash);outline-offset:1px;}
+  .field.note{grid-column:span 2;}
+  .charge-field{display:none;}
+  .charge-field.show{display:flex;}
+  .type-desc{grid-column:1/-1;font-size:12px;color:var(--muted);margin-top:-4px;min-height:16px;}
+  .btn{
+    font-family:'Inter',sans-serif;font-weight:600;font-size:13px;
+    padding:10px 16px;border-radius:6px;border:none;cursor:pointer;
+    background:var(--ink);color:#fff;
+  }
+  .btn:hover{background:#2a3c63;}
+  .btn.secondary{background:transparent;color:var(--ink);border:1px solid rgba(27,42,74,0.35);}
+  .btn.secondary:hover{background:rgba(27,42,74,0.06);}
+  .btn.danger{background:transparent;color:var(--rule);border:1px solid var(--rule);}
+  .btn.danger:hover{background:rgba(178,58,72,0.08);}
+  .form-actions{grid-column:1/-1;display:flex;gap:10px;margin-top:2px;}
+  .error-msg{grid-column:1/-1;color:var(--rule);font-size:12px;min-height:14px;}
+
+  /* Filter bar */
+  .filter-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px;}
+  .filter-bar .field{min-width:140px;}
+  .quick-filters{display:flex;gap:6px;flex-wrap:wrap;}
+  .quick-btn{font-family:'Inter',sans-serif;font-size:12px;padding:7px 12px;border-radius:20px;border:1px solid rgba(27,42,74,0.25);background:transparent;color:var(--ink-soft);cursor:pointer;}
+  .quick-btn.active{background:var(--ink);color:#fff;border-color:var(--ink);}
+
+  /* Summary grid */
+  .summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  .summary-tile{background:var(--paper);border:1px solid rgba(27,42,74,0.12);border-radius:8px;padding:12px 14px;}
+  .summary-tile .t-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.6px;font-weight:600;}
+  .summary-tile .t-value{font-family:'IBM Plex Mono',monospace;font-size:19px;font-weight:600;margin-top:4px;}
+  .summary-tile.income .t-value{color:var(--cash);}
+  .summary-tile.gcash .t-value{color:var(--gcash);}
+  .summary-tile.net .t-value{color:var(--ink);}
+  .summary-tile.highlight{background:var(--ink);border-color:var(--ink);grid-column:span 2;}
+  .summary-tile.highlight .t-label{color:rgba(255,255,255,0.65);}
+  .summary-tile.highlight .t-value{color:#fff;font-size:22px;}
+  .summary-foot{display:flex;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px dashed rgba(27,42,74,0.25);font-family:'IBM Plex Mono',monospace;font-size:13px;}
+
+  /* Ledger table */
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  thead th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);border-bottom:2px solid var(--ink);padding:8px 8px;font-weight:600;}
+  tbody td{padding:9px 8px;border-bottom:1px solid rgba(27,42,74,0.1);vertical-align:top;}
+  tbody tr:hover{background:rgba(27,42,74,0.03);}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  .pos{color:var(--cash);}
+  .neg{color:var(--rule);}
+  .type-pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;background:var(--paper-2);color:var(--ink-soft);white-space:nowrap;}
+  .row-actions{display:flex;gap:8px;}
+  .row-actions button{background:none;border:none;color:var(--ink-soft);cursor:pointer;font-size:12px;text-decoration:underline;text-underline-offset:2px;padding:0;font-family:'Inter',sans-serif;}
+  .row-actions button.del{color:var(--rule);}
+  .empty-state{padding:30px 10px;text-align:center;color:var(--muted);font-size:13px;}
+
+  .modal-backdrop{position:fixed;inset:0;background:rgba(27,42,74,0.4);display:none;align-items:center;justify-content:center;z-index:50;}
+  .modal-backdrop.show{display:flex;}
+  .modal{background:var(--paper);border-radius:10px;padding:22px;width:340px;box-shadow:0 20px 50px rgba(0,0,0,0.3);}
+  .modal h3{font-family:'Spectral',serif;margin:0 0 14px;}
+  .modal .field{margin-bottom:12px;}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}
+
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:20px;font-size:13px;opacity:0;pointer-events:none;transition:opacity 0.25s;z-index:60;}
+  .toast.show{opacity:1;}
+
+  footer.legend{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.7;}
+
+  /* Chart */
+  .chart-legend{display:flex;gap:16px;font-size:12px;color:var(--ink-soft);margin:4px 0 14px;}
+  .chart-legend .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:middle;}
+  .chart-legend .dot.charges{background:var(--gcash);}
+  .chart-legend .dot.printing{background:var(--cash);}
+  .chart-legend .dot.lending{background:#C98A2C;}
+  .chart-container{display:flex;align-items:flex-end;gap:6px;height:190px;overflow-x:auto;padding:4px 2px 6px;border-bottom:1px solid rgba(27,42,74,0.15);}
+  .chart-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:22px;flex:1 0 22px;height:100%;}
+  .chart-col .bar-stack{width:100%;max-width:26px;display:flex;flex-direction:column-reverse;border-radius:2px 2px 0 0;overflow:hidden;cursor:default;}
+  .chart-col .seg{width:100%;}
+  .chart-col .seg.charges{background:var(--gcash);}
+  .chart-col .seg.printing{background:var(--cash);}
+  .chart-col .seg.lending{background:#C98A2C;}
+  .chart-col .date-label{font-size:9px;color:var(--muted);margin-top:6px;white-space:nowrap;transform:rotate(-40deg);transform-origin:top center;}
+
+  .storage-note{display:none;background:#FDF0E4;border:1px solid #E0A45F;color:#7A4A16;border-radius:8px;padding:10px 14px;font-size:12px;margin-bottom:16px;}
+  .storage-note.show{display:block;}
+
+  @media (max-width:720px){
+    .form-grid{grid-template-columns:repeat(2,1fr);}
+    .summary-grid{grid-template-columns:repeat(2,1fr);}
+    .stubs{grid-template-columns:1fr;}
+    header.top{flex-direction:column;align-items:flex-start;gap:6px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <h1>GCash &amp; Cash Ledger</h1>
+      <div class="tag">Agent transaction book</div>
+    </div>
+    <div class="today" id="todayLabel"></div>
+  </header>
+
+  <div class="stubs">
+    <div class="stub gcash">
+      <button class="edit-link" id="editBalancesBtn">edit starting balances</button>
+      <div class="label">GCash Balance</div>
+      <div class="amount" id="gcashBalanceDisplay">₱0.00</div>
+      <div class="sub" id="gcashSubLabel">as of all recorded entries</div>
+    </div>
+    <div class="stub cash">
+      <div class="label">Cash on Hand</div>
+      <div class="amount" id="cashBalanceDisplay">₱0.00</div>
+      <div class="sub" id="cashSubLabel">as of all recorded entries</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-head"><div class="num">1</div><h2>Record a Transaction</h2></div>
+    <div class="card">
+      <form id="txForm" class="form-grid">
+        <div class="field">
+          <label for="txDate">Date</label>
+          <input type="date" id="txDate" required>
+        </div>
+        <div class="field">
+          <label for="txType">Type</label>
+          <select id="txType" required>
+            <optgroup label="GCash balance">
+              <option value="topup">Top Up</option>
+              <option value="credit">Credit (personal)</option>
+            </optgroup>
+            <optgroup label="Cash-in / cash-out services">
+              <option value="cashin">Cash In</option>
+              <option value="cashout">Cash Out</option>
+              <option value="bills">Bills Payment</option>
+              <option value="load">Load</option>
+              <option value="banktransfer">Bank Transfer</option>
+            </optgroup>
+            <optgroup label="Cash income">
+              <option value="printing">Printing</option>
+              <option value="lending">Lending</option>
+              <option value="cashdeposit">Cash Deposit</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="field">
+          <label for="txAmount" id="txAmountLabel">Amount</label>
+          <input type="number" id="txAmount" min="0" step="0.01" placeholder="0.00" required>
+        </div>
+        <div class="field charge-field" id="chargeField">
+          <label for="txCharge">Charge</label>
+          <input type="number" id="txCharge" min="0" step="0.01" placeholder="0.00">
+        </div>
+        <div class="type-desc" id="typeDesc"></div>
+        <div class="field note">
+          <label for="txNote">Note (optional)</label>
+          <input type="text" id="txNote" placeholder="e.g. customer name">
+        </div>
+        <div class="error-msg" id="formError"></div>
+        <div class="form-actions">
+          <button type="submit" class="btn" id="submitBtn">Add Entry</button>
+          <button type="button" class="btn secondary" id="cancelEditBtn" style="display:none;">Cancel Edit</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><div class="num">2</div><h2>Totals for a Date Range</h2></div>
+    <div class="card">
+      <div class="filter-bar">
+        <div class="field">
+          <label for="fromDate">From</label>
+          <input type="date" id="fromDate">
+        </div>
+        <div class="field">
+          <label for="toDate">To</label>
+          <input type="date" id="toDate">
+        </div>
+        <div class="quick-filters">
+          <button class="quick-btn" data-range="today">Today</button>
+          <button class="quick-btn" data-range="week">This Week</button>
+          <button class="quick-btn" data-range="month">This Month</button>
+          <button class="quick-btn active" data-range="all">All Time</button>
+        </div>
+      </div>
+
+      <div class="summary-grid" id="summaryGrid"></div>
+
+      <div class="summary-foot">
+        <span>Net GCash change in range: <strong class="mono" id="netGcashRange">₱0.00</strong></span>
+        <span>Net Cash change in range: <strong class="mono" id="netCashRange">₱0.00</strong></span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><div class="num">3</div><h2>Charges Chart</h2></div>
+    <div class="card">
+      <div class="filter-bar">
+        <div class="quick-filters" id="chartQuickFilters">
+          <button class="quick-btn active" data-crange="7">Last 7 Days</button>
+          <button class="quick-btn" data-crange="14">Last 14 Days</button>
+          <button class="quick-btn" data-crange="month">Monthly</button>
+          <button class="quick-btn" data-crange="custom">Custom</button>
+        </div>
+        <div class="field" id="chartFromWrap" style="display:none;">
+          <label for="chartFrom">From</label>
+          <input type="date" id="chartFrom">
+        </div>
+        <div class="field" id="chartToWrap" style="display:none;">
+          <label for="chartTo">To</label>
+          <input type="date" id="chartTo">
+        </div>
+      </div>
+
+      <div class="chart-legend">
+        <span><i class="dot charges"></i>Service Charges</span>
+        <span><i class="dot printing"></i>Printing</span>
+        <span><i class="dot lending"></i>Lending</span>
+      </div>
+
+      <div class="chart-container" id="chartContainer"></div>
+      <div class="empty-state" id="chartEmptyState" style="display:none;">No charges recorded in this range yet.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><div class="num">4</div><h2>Transaction Ledger</h2></div>
+    <div class="card" style="padding:0;overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Type</th>
+            <th style="text-align:right;">Amount</th>
+            <th style="text-align:right;">Charge</th>
+            <th style="text-align:right;">GCash Δ</th>
+            <th style="text-align:right;">Cash Δ</th>
+            <th>Note</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="ledgerBody"></tbody>
+      </table>
+      <div class="empty-state" id="emptyState" style="display:none;">No transactions in this range yet.</div>
+    </div>
+  </section>
+
+  <div class="storage-note" id="storageNote"></div>
+
+  <footer class="legend">
+    Top Up increases GCash balance only (funded from a separate bank account, not cash on hand). Cash In / Bills Payment / Load / Bank Transfer add the amount plus your charge to cash on hand while reducing GCash balance. Cash Out adds the amount to GCash balance while cash on hand goes down by the amount minus your charge (the charge is what you keep).
+    &nbsp;·&nbsp;<button class="btn secondary" id="exportBtn" style="padding:4px 10px;font-size:11px;">Export backup</button>
+    <button class="btn secondary" id="importBtn" style="padding:4px 10px;font-size:11px;">Import backup</button>
+    <input type="file" id="importFile" accept="application/json" style="display:none;">
+    <button class="btn danger" id="resetBtn" style="padding:4px 10px;font-size:11px;margin-left:4px;">Reset all data</button>
+  </footer>
+
+</div>
+
+<div class="modal-backdrop" id="balanceModal">
+  <div class="modal">
+    <h3>Starting Balances</h3>
+    <div class="field">
+      <label for="startGcash">Starting GCash Balance</label>
+      <input type="number" id="startGcash" step="0.01">
+    </div>
+    <div class="field">
+      <label for="startCash">Starting Cash on Hand</label>
+      <input type="number" id="startCash" step="0.01">
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" id="cancelBalanceBtn">Cancel</button>
+      <button class="btn" id="saveBalanceBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TYPES = {
+  topup:        { label:'Top Up',        group:'gcash',  hasCharge:false, amountLabel:'Amount',       desc:'Increases GCash balance. Funded from a separate bank account, so cash on hand is not affected.', effect:(a,c)=>({gcash:a, cash:0}) },
+  credit:       { label:'Credit',        group:'gcash',  hasCharge:false, amountLabel:'Amount',       desc:'Personal expense paid from GCash balance. Cash on hand is not affected.', effect:(a,c)=>({gcash:-a, cash:0}) },
+  cashin:       { label:'Cash In',       group:'charge', hasCharge:true,  amountLabel:'Amount sent',  desc:'Customer gives you cash, you send GCash to them. GCash balance goes down; cash on hand goes up by amount + charge.', effect:(a,c)=>({gcash:-a, cash:a+c}) },
+  cashout:      { label:'Cash Out',      group:'charge', hasCharge:true,  amountLabel:'Amount received', desc:'Customer sends you GCash, you give them cash. GCash balance goes up; cash on hand goes down by amount − charge (you keep the charge).', effect:(a,c)=>({gcash:a, cash:-(a-c)}) },
+  bills:        { label:'Bills Payment', group:'charge', hasCharge:true,  amountLabel:'Bill amount',  desc:'You pay a bill via GCash for the customer. GCash balance goes down; cash on hand goes up by amount + charge.', effect:(a,c)=>({gcash:-a, cash:a+c}) },
+  load:         { label:'Load',          group:'charge', hasCharge:true,  amountLabel:'Load amount',  desc:'You load a mobile number via GCash for the customer. GCash balance goes down; cash on hand goes up by amount + charge.', effect:(a,c)=>({gcash:-a, cash:a+c}) },
+  banktransfer: { label:'Bank Transfer', group:'charge', hasCharge:true,  amountLabel:'Transfer amount', desc:'You send money via GCash to a bank for the customer. GCash balance goes down; cash on hand goes up by amount + charge.', effect:(a,c)=>({gcash:-a, cash:a+c}) },
+  printing:     { label:'Printing',      group:'income', hasCharge:false, amountLabel:'Amount received', desc:'Cash income from printing service. GCash balance not affected.', effect:(a,c)=>({gcash:0, cash:a}) },
+  lending:      { label:'Lending',       group:'income', hasCharge:false, amountLabel:'Interest received', desc:'Cash income from lending interest. GCash balance not affected.', effect:(a,c)=>({gcash:0, cash:a}) },
+  cashdeposit:  { label:'Cash Deposit',  group:'income', hasCharge:false, amountLabel:'Amount added', desc:'Cash added from an outside source (savings, personal funds, etc). GCash balance not affected.', effect:(a,c)=>({gcash:0, cash:a}) },
+};
+
+let transactions = [];
+let settings = { startGcash: 0, startCash: 0 };
+let editingId = null;
+let activeQuickRange = 'all';
+
+const $ = (id) => document.getElementById(id);
+const peso = (n) => (n < 0 ? '-₱' : '₱') + Math.abs(n).toLocaleString('en-PH', {minimumFractionDigits:2, maximumFractionDigits:2});
+const todayISO = () => new Date().toISOString().slice(0,10);
+
+function showToast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 1800);
+}
+
+const LS_PREFIX = 'gcash_ledger_';
+const CAP_DATA_FILE = 'ledger_data.json';
+
+let pywebviewReady = false;
+function waitForPywebview(){
+  return new Promise((resolve) => {
+    if(window.pywebview && window.pywebview.api){ pywebviewReady = true; resolve(); return; }
+    window.addEventListener('pywebviewready', () => { pywebviewReady = true; resolve(); });
+    setTimeout(resolve, 400); // not a desktop build — stop waiting
+  });
+}
+const usingPywebview = () => pywebviewReady && !!(window.pywebview && window.pywebview.api);
+const usingCapacitor = () => !!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem);
+const usingClaudeStorage = () => !!(window.storage && typeof window.storage.get === 'function');
+
+async function capReadAll(){
+  try{
+    const { Filesystem } = window.Capacitor.Plugins;
+    const res = await Filesystem.readFile({ path: CAP_DATA_FILE, directory: 'DOCUMENTS', encoding: 'utf8' });
+    return JSON.parse(res.data);
+  }catch(e){ return {}; } // file doesn't exist yet on first run
+}
+async function capWriteAll(data){
+  const { Filesystem } = window.Capacitor.Plugins;
+  await Filesystem.writeFile({ path: CAP_DATA_FILE, directory: 'DOCUMENTS', data: JSON.stringify(data), encoding: 'utf8' });
+}
+
+const store = {
+  async get(key){
+    if(usingPywebview()){
+      try{
+        const raw = await window.pywebview.api.storage_get(key);
+        return (raw !== null && raw !== undefined) ? { key, value: raw } : null;
+      }catch(e){ return null; }
+    }
+    if(usingCapacitor()){
+      try{
+        const all = await capReadAll();
+        return (key in all) ? { key, value: all[key] } : null;
+      }catch(e){ return null; }
+    }
+    if(usingClaudeStorage()){
+      try{ return await window.storage.get(key); }
+      catch(e){ return null; }
+    }
+    try{
+      const raw = localStorage.getItem(LS_PREFIX + key);
+      return raw ? { key, value: raw } : null;
+    }catch(e){ return null; }
+  },
+  async set(key, value){
+    if(usingPywebview()){
+      try{ await window.pywebview.api.storage_set(key, value); return { key, value }; }
+      catch(e){ showToast('Save failed — could not write to the data file'); return null; }
+    }
+    if(usingCapacitor()){
+      try{
+        const all = await capReadAll();
+        all[key] = value;
+        await capWriteAll(all);
+        return { key, value };
+      }catch(e){ showToast('Save failed — could not write to the data file'); return null; }
+    }
+    if(usingClaudeStorage()){
+      try{ return await window.storage.set(key, value); }
+      catch(e){ showToast('Save failed — please retry'); return null; }
+    }
+    try{
+      localStorage.setItem(LS_PREFIX + key, value);
+      return { key, value };
+    }catch(e){ showToast('Entry recorded, but not saved to disk — see note below'); return null; }
+  }
+};
+
+function localStorageWorks(){
+  try{
+    const testKey = LS_PREFIX + '__probe__';
+    localStorage.setItem(testKey, '1');
+    localStorage.removeItem(testKey);
+    return true;
+  }catch(e){ return false; }
+}
+
+async function showStorageNote(){
+  const note = $('storageNote');
+
+  if(usingPywebview()){
+    let path = '';
+    try{ path = await window.pywebview.api.get_data_file_path(); }catch(e){}
+    note.innerHTML = 'Saving automatically to <code>' + (path || 'your data file') + '</code> every time you add or change an entry.'
+      + ' <button id="openDataFolderBtn" class="quick-btn" style="margin-left:6px;">Open data folder</button>';
+    note.style.background = '#E9F3EC';
+    note.style.borderColor = 'var(--cash)';
+    note.style.color = '#245C3D';
+    note.classList.add('show');
+    const btn = document.getElementById('openDataFolderBtn');
+    if(btn) btn.addEventListener('click', () => { try{ window.pywebview.api.open_data_folder(); }catch(e){} });
+    return;
+  }
+
+  if(usingCapacitor()){
+    note.innerHTML = 'Saving automatically to <code>Documents/' + CAP_DATA_FILE + '</code> in this app\'s storage every time you add or change an entry.';
+    note.style.background = '#E9F3EC';
+    note.style.borderColor = 'var(--cash)';
+    note.style.color = '#245C3D';
+    note.classList.add('show');
+    return;
+  }
+
+  if(usingClaudeStorage()) return; // storage is reliable, no note needed
+
+  if(localStorageWorks()){
+    note.innerHTML = 'Saving to this browser\'s local storage (this page isn\'t running inside a Claude artifact session). Data will stay here as long as you reopen this exact file in this same browser without clearing site data. Use <strong>Export backup</strong> regularly to keep a safe copy.';
+  } else {
+    note.innerHTML = 'This browser is blocking saved storage for a file opened this way, so nothing you enter will be kept after you close this page. Open this file inside Claude instead, or run it through a local web address (e.g. <code>python3 -m http.server</code>) rather than double-clicking it. Use <strong>Export backup</strong> before closing to avoid losing entries.';
+    note.style.background = '#FBE7E7';
+    note.style.borderColor = '#C4514F';
+    note.style.color = '#7A2320';
+  }
+  note.classList.add('show');
+}
+
+async function loadData(){
+  try{
+    const txRes = await store.get('transactions');
+    transactions = txRes ? JSON.parse(txRes.value) : [];
+  }catch(e){ transactions = []; }
+  try{
+    const setRes = await store.get('settings');
+    settings = setRes ? JSON.parse(setRes.value) : { startGcash: 0, startCash: 0 };
+  }catch(e){ settings = { startGcash: 0, startCash: 0 }; }
+}
+
+async function saveTransactions(){
+  await store.set('transactions', JSON.stringify(transactions));
+}
+async function saveSettings(){
+  await store.set('settings', JSON.stringify(settings));
+}
+
+function exportBackup(){
+  const payload = { transactions, settings, exportedAt: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'gcash-ledger-backup-' + todayISO() + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Backup downloaded');
+}
+
+function importBackup(file){
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try{
+      const payload = JSON.parse(e.target.result);
+      if(!Array.isArray(payload.transactions)) throw new Error('bad file');
+      if(!confirm('This will replace your current data with the backup file. Continue?')) return;
+      transactions = payload.transactions;
+      settings = payload.settings || { startGcash: 0, startCash: 0 };
+      await saveTransactions();
+      await saveSettings();
+      renderAll();
+      showToast('Backup restored');
+    }catch(err){
+      showToast('Could not read that backup file');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function computeDeltas(tx){
+  const meta = TYPES[tx.type];
+  return meta.effect(Number(tx.amount)||0, Number(tx.charge)||0);
+}
+
+function currentBalances(){
+  let gcash = Number(settings.startGcash)||0;
+  let cash = Number(settings.startCash)||0;
+  for(const tx of transactions){
+    const d = computeDeltas(tx);
+    gcash += d.gcash;
+    cash += d.cash;
+  }
+  return { gcash, cash };
+}
+
+function renderBalances(){
+  const b = currentBalances();
+  $('gcashBalanceDisplay').textContent = peso(b.gcash);
+  $('cashBalanceDisplay').textContent = peso(b.cash);
+}
+
+function typeDescUpdate(){
+  const type = $('txType').value;
+  const meta = TYPES[type];
+  $('typeDesc').textContent = meta.desc;
+  $('txAmountLabel').textContent = meta.amountLabel;
+  $('chargeField').classList.toggle('show', meta.hasCharge);
+  if(!meta.hasCharge) $('txCharge').value = '';
+}
+
+function resetFormToAdd(){
+  editingId = null;
+  $('txForm').reset();
+  $('txDate').value = todayISO();
+  $('txType').value = 'cashin';
+  typeDescUpdate();
+  $('submitBtn').textContent = 'Add Entry';
+  $('cancelEditBtn').style.display = 'none';
+  $('formError').textContent = '';
+}
+
+function getDateRange(){
+  const from = $('fromDate').value;
+  const to = $('toDate').value;
+  return { from, to };
+}
+
+function inRange(dateStr, from, to){
+  if(from && dateStr < from) return false;
+  if(to && dateStr > to) return false;
+  return true;
+}
+
+function setQuickRange(range){
+  activeQuickRange = range;
+  document.querySelectorAll('.quick-btn').forEach(b=>b.classList.toggle('active', b.dataset.range===range));
+  const today = new Date();
+  const toISODate = (d)=>d.toISOString().slice(0,10);
+  if(range==='today'){
+    $('fromDate').value = todayISO();
+    $('toDate').value = todayISO();
+  } else if(range==='week'){
+    const day = today.getDay();
+    const diffToMonday = (day===0?-6:1-day);
+    const monday = new Date(today); monday.setDate(today.getDate()+diffToMonday);
+    $('fromDate').value = toISODate(monday);
+    $('toDate').value = todayISO();
+  } else if(range==='month'){
+    const first = new Date(today.getFullYear(), today.getMonth(), 1);
+    $('fromDate').value = toISODate(first);
+    $('toDate').value = todayISO();
+  } else if(range==='all'){
+    $('fromDate').value = '';
+    $('toDate').value = '';
+  }
+  renderAll();
+}
+
+function renderSummary(){
+  const { from, to } = getDateRange();
+  const filtered = transactions.filter(tx => inRange(tx.date, from, to));
+
+  const totals = {
+    topup:0, credit:0, cashin:0, cashout:0, bills:0, load:0, banktransfer:0, printing:0, lending:0, cashdeposit:0
+  };
+  let netGcash = 0, netCash = 0;
+  for(const tx of filtered){
+    const d = computeDeltas(tx);
+    netGcash += d.gcash;
+    netCash += d.cash;
+    const meta = TYPES[tx.type];
+    if(meta.hasCharge){
+      totals[tx.type] += Number(tx.charge)||0;
+    } else {
+      totals[tx.type] += Number(tx.amount)||0;
+    }
+  }
+
+  const totalCharges = totals.cashin + totals.cashout + totals.bills + totals.load + totals.banktransfer;
+  const totalServiceIncome = totalCharges + totals.printing + totals.lending;
+
+  const tiles = [
+    { label:'Cash In — Charges', value: totals.cashin, cls:'income' },
+    { label:'Cash Out — Charges', value: totals.cashout, cls:'income' },
+    { label:'Bills Payment — Charges', value: totals.bills, cls:'income' },
+    { label:'Load — Charges', value: totals.load, cls:'income' },
+    { label:'Bank Transfer — Charges', value: totals.banktransfer, cls:'income' },
+    { label:'Printing Income', value: totals.printing, cls:'income' },
+    { label:'Lending Income', value: totals.lending, cls:'income' },
+    { label:'Total Charges + Printing + Lending', value: totalServiceIncome, cls:'income', highlight:true },
+  ];
+
+  $('summaryGrid').innerHTML = tiles.map(t => `
+    <div class="summary-tile ${t.cls}${t.highlight ? ' highlight' : ''}">
+      <div class="t-label">${t.label}</div>
+      <div class="t-value">${peso(t.value)}</div>
+    </div>
+  `).join('');
+
+  $('netGcashRange').textContent = peso(netGcash);
+  $('netCashRange').textContent = peso(netCash);
+}
+
+function renderLedger(){
+  const { from, to } = getDateRange();
+  const filtered = transactions
+    .filter(tx => inRange(tx.date, from, to))
+    .slice()
+    .sort((a,b) => (b.date+b.createdAt).localeCompare(a.date+a.createdAt));
+
+  if(filtered.length === 0){
+    $('ledgerBody').innerHTML = '';
+    $('emptyState').style.display = 'block';
+    return;
+  }
+  $('emptyState').style.display = 'none';
+
+  $('ledgerBody').innerHTML = filtered.map(tx => {
+    const meta = TYPES[tx.type];
+    const d = computeDeltas(tx);
+    return `
+      <tr>
+        <td class="mono">${tx.date}</td>
+        <td><span class="type-pill">${meta.label}</span></td>
+        <td class="mono" style="text-align:right;">${peso(Number(tx.amount)||0)}</td>
+        <td class="mono" style="text-align:right;">${meta.hasCharge ? peso(Number(tx.charge)||0) : '—'}</td>
+        <td class="mono ${d.gcash>0?'pos':d.gcash<0?'neg':''}" style="text-align:right;">${d.gcash===0?'—':(d.gcash>0?'+':'')+peso(d.gcash)}</td>
+        <td class="mono ${d.cash>0?'pos':d.cash<0?'neg':''}" style="text-align:right;">${d.cash===0?'—':(d.cash>0?'+':'')+peso(d.cash)}</td>
+        <td>${tx.note ? tx.note.replace(/</g,'&lt;') : ''}</td>
+        <td>
+          <div class="row-actions">
+            <button data-id="${tx.id}" class="edit">Edit</button>
+            <button data-id="${tx.id}" class="del">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  document.querySelectorAll('#ledgerBody .edit').forEach(btn=>{
+    btn.addEventListener('click', () => startEdit(btn.dataset.id));
+  });
+  document.querySelectorAll('#ledgerBody .del').forEach(btn=>{
+    btn.addEventListener('click', () => deleteTx(btn.dataset.id));
+  });
+}
+
+let chartQuickRange = '7';
+
+function getChartRange(){
+  const today = new Date();
+  const toISODate = (d) => d.toISOString().slice(0,10);
+  if(chartQuickRange === '7'){
+    const start = new Date(today); start.setDate(today.getDate() - 6);
+    return { from: toISODate(start), to: todayISO() };
+  }
+  if(chartQuickRange === '14'){
+    const start = new Date(today); start.setDate(today.getDate() - 13);
+    return { from: toISODate(start), to: todayISO() };
+  }
+  if(chartQuickRange === 'month'){
+    const first = new Date(today.getFullYear(), today.getMonth(), 1);
+    return { from: toISODate(first), to: todayISO() };
+  }
+  // custom
+  return { from: $('chartFrom').value, to: $('chartTo').value };
+}
+
+function setChartQuickRange(range){
+  chartQuickRange = range;
+  document.querySelectorAll('#chartQuickFilters .quick-btn').forEach(b=>b.classList.toggle('active', b.dataset.crange===range));
+  const showCustom = range === 'custom';
+  $('chartFromWrap').style.display = showCustom ? 'flex' : 'none';
+  $('chartToWrap').style.display = showCustom ? 'flex' : 'none';
+  if(showCustom && !$('chartFrom').value){
+    const start = new Date(); start.setDate(start.getDate() - 6);
+    $('chartFrom').value = start.toISOString().slice(0,10);
+    $('chartTo').value = todayISO();
+  }
+  renderChart();
+}
+
+function buildDateList(from, to){
+  const dates = [];
+  if(!from || !to || from > to) return dates;
+  let cur = new Date(from + 'T00:00:00');
+  const end = new Date(to + 'T00:00:00');
+  while(cur <= end){
+    dates.push(cur.toISOString().slice(0,10));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
+function renderChart(){
+  const { from, to } = getChartRange();
+  const dates = buildDateList(from, to);
+
+  if(dates.length === 0){
+    $('chartContainer').innerHTML = '';
+    $('chartEmptyState').style.display = 'block';
+    return;
+  }
+
+  const byDate = {};
+  dates.forEach(d => byDate[d] = { charges:0, printing:0, lending:0 });
+
+  for(const tx of transactions){
+    if(!(tx.date in byDate)) continue;
+    const meta = TYPES[tx.type];
+    if(meta.hasCharge){
+      byDate[tx.date].charges += Number(tx.charge)||0;
+    } else if(tx.type === 'printing'){
+      byDate[tx.date].printing += Number(tx.amount)||0;
+    } else if(tx.type === 'lending'){
+      byDate[tx.date].lending += Number(tx.amount)||0;
+    }
+  }
+
+  const maxTotal = Math.max(...dates.map(d => byDate[d].charges + byDate[d].printing + byDate[d].lending), 1);
+  const hasAnyData = dates.some(d => (byDate[d].charges + byDate[d].printing + byDate[d].lending) > 0);
+
+  $('chartEmptyState').style.display = hasAnyData ? 'none' : 'block';
+
+  const chartHeightPx = 150;
+  $('chartContainer').innerHTML = dates.map(d => {
+    const day = byDate[d];
+    const total = day.charges + day.printing + day.lending;
+    const chargesPx = Math.round((day.charges / maxTotal) * chartHeightPx);
+    const printingPx = Math.round((day.printing / maxTotal) * chartHeightPx);
+    const lendingPx = Math.round((day.lending / maxTotal) * chartHeightPx);
+    const label = new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month:'short', day:'numeric' });
+    const title = `${d}: ${peso(total)} total (Charges ${peso(day.charges)}, Printing ${peso(day.printing)}, Lending ${peso(day.lending)})`;
+    return `
+      <div class="chart-col">
+        <div class="bar-stack" title="${title}" style="height:${Math.max(chargesPx+printingPx+lendingPx,1)}px;">
+          <div class="seg charges" style="height:${chargesPx}px;"></div>
+          <div class="seg printing" style="height:${printingPx}px;"></div>
+          <div class="seg lending" style="height:${lendingPx}px;"></div>
+        </div>
+        <div class="date-label">${label}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderAll(){
+  renderBalances();
+  renderSummary();
+  renderLedger();
+  renderChart();
+}
+
+function startEdit(id){
+  const tx = transactions.find(t => t.id === id);
+  if(!tx) return;
+  editingId = id;
+  $('txDate').value = tx.date;
+  $('txType').value = tx.type;
+  typeDescUpdate();
+  $('txAmount').value = tx.amount;
+  $('txCharge').value = tx.charge || '';
+  $('txNote').value = tx.note || '';
+  $('submitBtn').textContent = 'Save Changes';
+  $('cancelEditBtn').style.display = 'inline-block';
+  $('formError').textContent = '';
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+async function deleteTx(id){
+  if(!confirm('Delete this transaction? This cannot be undone.')) return;
+  transactions = transactions.filter(t => t.id !== id);
+  await saveTransactions();
+  renderAll();
+  showToast('Entry deleted');
+}
+
+$('txType').addEventListener('change', typeDescUpdate);
+
+$('txForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const date = $('txDate').value;
+  const type = $('txType').value;
+  const amount = parseFloat($('txAmount').value);
+  const meta = TYPES[type];
+  const charge = meta.hasCharge ? parseFloat($('txCharge').value || '0') : 0;
+  const note = $('txNote').value.trim();
+
+  if(!date){ $('formError').textContent = 'Please choose a date.'; return; }
+  if(isNaN(amount) || amount <= 0){ $('formError').textContent = 'Amount must be greater than 0.'; return; }
+  if(meta.hasCharge && (isNaN(charge) || charge < 0)){ $('formError').textContent = 'Charge cannot be negative.'; return; }
+  if(type === 'cashout' && charge > amount){ $('formError').textContent = 'Charge cannot be greater than the amount received.'; return; }
+
+  if(editingId){
+    const tx = transactions.find(t => t.id === editingId);
+    Object.assign(tx, { date, type, amount, charge, note });
+    showToast('Entry updated');
+  } else {
+    transactions.push({
+      id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+      date, type, amount, charge, note,
+      createdAt: new Date().toISOString()
+    });
+    showToast('Entry added');
+  }
+  await saveTransactions();
+  resetFormToAdd();
+  renderAll();
+});
+
+$('cancelEditBtn').addEventListener('click', resetFormToAdd);
+
+$('fromDate').addEventListener('change', () => { activeQuickRange=null; document.querySelectorAll('.quick-btn').forEach(b=>b.classList.remove('active')); renderAll(); });
+$('toDate').addEventListener('change', () => { activeQuickRange=null; document.querySelectorAll('.quick-btn').forEach(b=>b.classList.remove('active')); renderAll(); });
+
+document.querySelectorAll('.quick-btn').forEach(btn=>{
+  btn.addEventListener('click', () => setQuickRange(btn.dataset.range));
+});
+
+$('editBalancesBtn').addEventListener('click', () => {
+  $('startGcash').value = settings.startGcash || 0;
+  $('startCash').value = settings.startCash || 0;
+  $('balanceModal').classList.add('show');
+});
+$('cancelBalanceBtn').addEventListener('click', () => $('balanceModal').classList.remove('show'));
+$('saveBalanceBtn').addEventListener('click', async () => {
+  settings.startGcash = parseFloat($('startGcash').value || '0');
+  settings.startCash = parseFloat($('startCash').value || '0');
+  await saveSettings();
+  $('balanceModal').classList.remove('show');
+  renderAll();
+  showToast('Starting balances saved');
+});
+
+$('resetBtn').addEventListener('click', async () => {
+  if(!confirm('This will permanently delete ALL transactions and reset starting balances to 0. Continue?')) return;
+  transactions = [];
+  settings = { startGcash: 0, startCash: 0 };
+  await saveTransactions();
+  await saveSettings();
+  renderAll();
+  showToast('All data cleared');
+});
+
+document.querySelectorAll('#chartQuickFilters .quick-btn').forEach(btn=>{
+  btn.addEventListener('click', () => setChartQuickRange(btn.dataset.crange));
+});
+$('chartFrom').addEventListener('change', renderChart);
+$('chartTo').addEventListener('change', renderChart);
+
+$('exportBtn').addEventListener('click', exportBackup);
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if(file) importBackup(file);
+  e.target.value = '';
+});
+
+(async function init(){
+  $('todayLabel').textContent = new Date().toLocaleDateString('en-PH', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  $('txDate').value = todayISO();
+  await waitForPywebview();
+  await showStorageNote();
+  await loadData();
+  resetFormToAdd();
+  renderAll();
+})();
+</script>
+</body>
+</html>
